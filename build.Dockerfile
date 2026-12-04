@@ -34,12 +34,15 @@ COPY . /build/src
 
 RUN apk add fuse3-static ntfs-3g-static
 
+# Declared after COPY so that changing it does not invalidate the cached wimlib build.
+ARG VERSION=dev
+
 WORKDIR /build/src
 ENV CGO_ENABLED=1
-RUN go build -o /build/dist/go-wimlib-linux-dynamic.exe ./cmd/go-wimlib/
+RUN go build --ldflags "-X github.com/jc-lab/go-wimlib/command/version.Version=${VERSION}" -o /build/dist/go-wimlib-linux-dynamic.exe ./cmd/go-wimlib/
 RUN CGO_LDFLAGS="-static -lfuse3" && \
     [ "x${USE_NTFS_3G:-}" = "xtrue" ] && CGO_LDFLAGS="${CGO_LDFLAGS} -lntfs-3g" || true && \
-    GO_LD_FLAGS="-linkmode external -extldflags '${CGO_LDFLAGS}'" && \
+    GO_LD_FLAGS="-X github.com/jc-lab/go-wimlib/command/version.Version=${VERSION} -linkmode external -extldflags '${CGO_LDFLAGS}'" && \
     go build --ldflags "${GO_LD_FLAGS}" -o /build/dist/go-wimlib-linux-static ./cmd/go-wimlib/
 
 FROM scratch

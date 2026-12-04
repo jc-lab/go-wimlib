@@ -7,7 +7,21 @@ on:
   push: {}
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
   build-linux:
+    needs: version
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -15,16 +29,16 @@ jobs:
         platform:
           - amd64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - run: |
           mkdir -p dist dist-without-ntfs dist-with-ntfs
 
       - name: Build For Linux ${{ matrix.platform }} without ntfs
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           push: false
           file: build.Dockerfile
@@ -34,12 +48,13 @@ jobs:
           cache-to: type=gha
           build-args: |
             USE_NTFS_3G=false
+            VERSION=${{ needs.version.outputs.version }}
 
       - run: |
           mv dist-without-ntfs/go-wimlib-linux-static dist/go-wimlib-linux_${{ matrix.platform }}-nontfs
 
       - name: Build For Linux ${{ matrix.platform }} with ntfs
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           push: false
           file: build.Dockerfile
@@ -49,18 +64,20 @@ jobs:
           cache-to: type=gha
           build-args: |
             USE_NTFS_3G=true
+            VERSION=${{ needs.version.outputs.version }}
 
       - run: |
           mv dist-with-ntfs/go-wimlib-linux-static dist/go-wimlib-linux_${{ matrix.platform }}-ntfs
 
       - name: Archive production artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-linux-${{ matrix.platform }}
           path: |
             dist/
 
   build-windows:
+    needs: version
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -68,16 +85,16 @@ jobs:
         platform:
           - amd64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - run: |
           mkdir -p dist
 
       - name: Build For Windows ${{ matrix.platform }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           push: false
           file: build-windows.Dockerfile
@@ -85,6 +102,8 @@ jobs:
           outputs: type=local,dest=./dist
           cache-from: type=gha
           cache-to: type=gha
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
 
       - run: |
           mv dist/libwim-15.dll dist/libwim-15_${{ matrix.platform }}.dll
@@ -92,7 +111,7 @@ jobs:
           mv dist/go-wimlib-windows-static.exe dist/go-wimlib-windows_${{ matrix.platform }}-static.exe
 
       - name: Archive production artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-windows-${{ matrix.platform }}
           path: |
@@ -101,23 +120,43 @@ jobs:
 
   release:
     needs:
+      - version
       - build-linux
       - build-windows
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: dist-*
           path: dist/
       - run: |
           find dist/ | xargs ls -l
+      - name: Read versions from the built binary
+        id: versions
+        env:
+          EXPECTED_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bin=dist/dist-linux-amd64/go-wimlib-linux_amd64-nontfs
+          chmod +x "$bin"
+          out=$("$bin" -json version)
+          go_wimlib=$(jq -r .finish.data.go_wimlib <<<"$out")
+          wimlib=$(jq -r .finish.data.wimlib <<<"$out")
+          echo "go-wimlib ${go_wimlib}, wimlib ${wimlib}"
+          if [ "$go_wimlib" != "$EXPECTED_VERSION" ]; then
+            echo "::error::binary reports go-wimlib ${go_wimlib}, expected ${EXPECTED_VERSION}"
+            exit 1
+          fi
+          echo "wimlib=${wimlib}" >> "$GITHUB_OUTPUT"
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          name: ${{ github.ref_name }} (wimlib ${{ steps.versions.outputs.wimlib }})
+          body: |
+            Built with wimlib ${{ steps.versions.outputs.wimlib }}.
           files: |
             dist/dist-windows-*/go-wimlib-*
             dist/dist-windows-*/*.dll

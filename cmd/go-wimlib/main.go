@@ -9,6 +9,7 @@ import (
 	"github.com/jc-lab/go-wimlib/command/common"
 	"github.com/jc-lab/go-wimlib/command/get_xml"
 	"github.com/jc-lab/go-wimlib/command/info"
+	"github.com/jc-lab/go-wimlib/command/version"
 	"github.com/pkg/errors"
 	"log"
 	"os"
@@ -20,6 +21,7 @@ var commands = map[string]CommandHandler{
 	"apply":   apply.Main,
 	"info":    info.Main,
 	"get-xml": get_xml.Main,
+	"version": version.Main,
 }
 
 func main() {
@@ -34,6 +36,7 @@ func main() {
 	if len(args) < 1 {
 		fmt.Printf("usage: %s <command>\n", appName)
 		fmt.Printf("\t%s apply arguments...\n", appName)
+		fmt.Printf("\t%s version\n", appName)
 		os.Exit(2)
 	}
 

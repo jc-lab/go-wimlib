@@ -207,6 +207,12 @@ func GlobalInit(initFlags int) error {
 	return nil
 }
 
+// GetVersionString returns the version of the linked wimlib library,
+// e.g. "1.14.5".
+func GetVersionString() string {
+	return convertFromTchar(C.wimlib_get_version_string())
+}
+
 // GlobalCleanup cleans up the wimlib library
 func GlobalCleanup() {
 	C.wimlib_global_cleanup()

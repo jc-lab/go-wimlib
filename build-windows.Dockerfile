@@ -35,13 +35,16 @@ RUN mkdir -p /build/sysroot && \
 RUN mkdir -p /build/src /build/dist
 COPY . /build/src
 
+# Declared after COPY so that changing it does not invalidate the cached wimlib build.
+ARG VERSION=dev
+
 WORKDIR /build/src
 ENV CC=x86_64-w64-mingw32-gcc
 ENV GOOS=windows
 ENV CGO_ENABLED=1
 ENV CFLAGS="-I/build/sysroot/include -I/build/wimlib/include"
-RUN CGO_CFLAGS="-static -I/build/sysroot/include -I/build/wimlib/include" CGO_LDFLAGS="-L/build/sysroot/usr/local/lib -L/build/sysroot/lib /build/sysroot/lib/libmsgpack-c.a /build/sysroot/usr/local/lib/libwim.dll.a" go build -o /build/dist/go-wimlib-windows-dynamic.exe ./cmd/go-wimlib/
-RUN CGO_CFLAGS="-static -I/build/sysroot/include -I/build/wimlib/include" CGO_LDFLAGS="-L/build/sysroot/usr/local/lib -L/build/sysroot/lib /build/sysroot/lib/libmsgpack-c.a /build/sysroot/usr/local/lib/libwim.a -lntdll" go build -o /build/dist/go-wimlib-windows-static.exe ./cmd/go-wimlib/
+RUN CGO_CFLAGS="-static -I/build/sysroot/include -I/build/wimlib/include" CGO_LDFLAGS="-L/build/sysroot/usr/local/lib -L/build/sysroot/lib /build/sysroot/lib/libmsgpack-c.a /build/sysroot/usr/local/lib/libwim.dll.a" go build --ldflags "-X github.com/jc-lab/go-wimlib/command/version.Version=${VERSION}" -o /build/dist/go-wimlib-windows-dynamic.exe ./cmd/go-wimlib/
+RUN CGO_CFLAGS="-static -I/build/sysroot/include -I/build/wimlib/include" CGO_LDFLAGS="-L/build/sysroot/usr/local/lib -L/build/sysroot/lib /build/sysroot/lib/libmsgpack-c.a /build/sysroot/usr/local/lib/libwim.a -lntdll" go build --ldflags "-X github.com/jc-lab/go-wimlib/command/version.Version=${VERSION}" -o /build/dist/go-wimlib-windows-static.exe ./cmd/go-wimlib/
 
 FROM scratch
 COPY --from=builder /build/sysroot/usr/local/bin/libwim-15.dll /
