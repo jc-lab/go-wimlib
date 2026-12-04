@@ -80,10 +80,10 @@ func Main(appFlag *common.AppFlag, args []string) (interface{}, error) {
 	}
 
 	switch {
-	case flagSet.NArg() == 0:
-		// nothing
-
 	case flagSet.NArg() == 1:
+		// only the WIM file: no image selected
+
+	case flagSet.NArg() == 2:
 		imageNumOrName = flagSet.Arg(1)
 
 		if imageNum, err = binding.ResolveImage(wim.WIMStruct, imageNumOrName); err != nil {

@@ -143,6 +143,11 @@ type ProgressHandleError struct {
 
 // GetInfo method for ProgressMsg
 func (m *ProgressMsg) GetInfo() (interface{}, error) {
+	// The progress callback receives a nil message when decoding failed.
+	if m == nil {
+		return nil, fmt.Errorf("no progress message")
+	}
+
 	// Marshal the `Info` map to msgpack byte format
 	data, err := msgpack.Marshal(m.Info)
 	if err != nil {

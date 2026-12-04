@@ -106,7 +106,11 @@ func Main(appFlag *common.AppFlag, args []string) (interface{}, error) {
 		return nil, errors.New("invalid arguments")
 	}
 
-	extractFlags |= checkTarget(target)
+	targetFlags, err := checkTarget(target)
+	if err != nil {
+		return nil, err
+	}
+	extractFlags |= targetFlags
 
 	err = binding.ExtractImage(wim.WIMStruct, imageNum, target, extractFlags)
 	if err != nil {

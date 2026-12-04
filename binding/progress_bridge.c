@@ -1,42 +1,63 @@
 #include <msgpack.h>
+#include <stdlib.h>
+#include <string.h>
 #include <wimlib.h>
 
 #if defined _WIN32 || defined __CYGWIN__
 #include <windows.h>
-
-static void my_msgpack_pack_str_body_key(msgpack_packer *pk,
-                                           const char *val);
-
-static void my_msgpack_pack_str_body_value(msgpack_packer *pk,
-                                           const wchar_t *val) {
-  int size_needed =
-      WideCharToMultiByte(CP_UTF8, 0, val, -1, NULL, 0, NULL, NULL);
-  if (size_needed == 0) {
-  	msgpack_pack_nil(pk);
-  	return;
-  }
-
-  char* u8buf = (char*)malloc(size_needed);
-  size_needed = WideCharToMultiByte(CP_UTF8, 0, val, -1, u8buf, size_needed, NULL, NULL);
-
-  msgpack_pack_str(pk, size_needed);
-  msgpack_pack_str_body(pk, u8buf, size_needed);
-
-  free(u8buf);
-}
-#else
-#define my_msgpack_pack_str_body_value my_msgpack_pack_str_body_key
 #endif
 
 extern int go_wimlib_progress_go(void *progctx, int msg_type, void *mpack_ptr,
                                  int mpack_length);
 
-static void my_msgpack_pack_str_body_key(msgpack_packer *pk,
-                                           const char *val) {
-  size_t len = strlen(val);
+static void my_msgpack_pack_str_n(msgpack_packer *pk, const char *val,
+                                  size_t len) {
   msgpack_pack_str(pk, len);
   msgpack_pack_str_body(pk, val, len);
 }
+
+static void my_msgpack_pack_str_body_key(msgpack_packer *pk,
+                                         const char *val) {
+  my_msgpack_pack_str_n(pk, val, strlen(val));
+}
+
+/*
+ * Packs a wimlib_tchar string value.  wimlib passes NULL for strings that do
+ * not apply to a message (e.g. scan.cur_path on SCAN_BEGIN); those are packed
+ * as "" because the Go structs decode these fields as plain strings, which
+ * cannot hold msgpack nil.
+ */
+#if defined _WIN32 || defined __CYGWIN__
+static void my_msgpack_pack_str_body_value(msgpack_packer *pk,
+                                           const wchar_t *val) {
+  int size_needed;
+  char *u8buf;
+
+  if (val == NULL || *val == L'\0') {
+    my_msgpack_pack_str_n(pk, "", 0);
+    return;
+  }
+
+  /* With a length of -1 the returned size includes the terminating NUL. */
+  size_needed = WideCharToMultiByte(CP_UTF8, 0, val, -1, NULL, 0, NULL, NULL);
+  u8buf = size_needed > 0 ? (char *)malloc(size_needed) : NULL;
+  if (u8buf == NULL) {
+    my_msgpack_pack_str_n(pk, "", 0);
+    return;
+  }
+
+  size_needed = WideCharToMultiByte(CP_UTF8, 0, val, -1, u8buf, size_needed,
+                                    NULL, NULL);
+  my_msgpack_pack_str_n(pk, u8buf, size_needed > 0 ? size_needed - 1 : 0);
+
+  free(u8buf);
+}
+#else
+static void my_msgpack_pack_str_body_value(msgpack_packer *pk,
+                                           const char *val) {
+  my_msgpack_pack_str_body_key(pk, val ? val : "");
+}
+#endif
 
 enum wimlib_progress_status
 go_wimlib_progress_c(enum wimlib_progress_msg msg_type,
@@ -258,11 +279,7 @@ go_wimlib_progress_c(enum wimlib_progress_msg msg_type,
   case WIMLIB_PROGRESS_MSG_HANDLE_ERROR:
     msgpack_pack_map(&pk, 3);
     my_msgpack_pack_str_body_key(&pk, "path");
-    if (info->handle_error.path) {
-      my_msgpack_pack_str_body_value(&pk, info->handle_error.path);
-    } else {
-      msgpack_pack_nil(&pk);
-    }
+    my_msgpack_pack_str_body_value(&pk, info->handle_error.path);
     my_msgpack_pack_str_body_key(&pk, "error_code");
     msgpack_pack_int(&pk, info->handle_error.error_code);
     my_msgpack_pack_str_body_key(&pk, "will_ignore");

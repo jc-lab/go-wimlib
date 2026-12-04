@@ -43,7 +43,7 @@ func AddImageMultisource(wim *C.WIMStruct, sources []C.struct_wimlib_capture_sou
 	cConfigFile, freeConfigFile := convertToTchar(configFile)
 	defer freeConfigFile()
 
-	ret := C.wimlib_add_image_multisource(wim, &sources[0], C.size_t(len(sources)), cName, cConfigFile, C.int(addFlags))
+	ret := C.wimlib_add_image_multisource(wim, unsafe.SliceData(sources), C.size_t(len(sources)), cName, cConfigFile, C.int(addFlags))
 	if ret != 0 {
 		return &WimlibError{Code: int(ret)}
 	}
@@ -165,7 +165,7 @@ func ExtractPaths(wim *C.WIMStruct, image int, target string, paths []string, ex
 		}
 	}()
 
-	ret := C.wimlib_extract_paths(wim, C.int(image), cTarget, (**C.wimlib_tchar)(unsafe.Pointer(&cPaths[0])), C.size_t(len(paths)), C.int(extractFlags))
+	ret := C.wimlib_extract_paths(wim, C.int(image), cTarget, (**C.wimlib_tchar)(unsafe.Pointer(unsafe.SliceData(cPaths))), C.size_t(len(paths)), C.int(extractFlags))
 	if ret != 0 {
 		return &WimlibError{Code: int(ret)}
 	}
@@ -257,7 +257,7 @@ func Join(swms []string, outputPath string, swmOpenFlags, wimWriteFlags int) err
 	cOutputPath, freeOutputPath := convertToTchar(outputPath)
 	defer freeOutputPath()
 
-	ret := C.wimlib_join((**C.wimlib_tchar)(unsafe.Pointer(&cSwms[0])), C.unsigned(len(swms)), cOutputPath, C.int(swmOpenFlags), C.int(wimWriteFlags))
+	ret := C.wimlib_join((**C.wimlib_tchar)(unsafe.Pointer(unsafe.SliceData(cSwms))), C.unsigned(len(swms)), cOutputPath, C.int(swmOpenFlags), C.int(wimWriteFlags))
 	if ret != 0 {
 		return &WimlibError{Code: int(ret)}
 	}
@@ -339,7 +339,7 @@ func ReferenceResourceFiles(wim *C.WIMStruct, resourceWimfilesOrGlobs []string, 
 		}
 	}()
 
-	ret := C.wimlib_reference_resource_files(wim, (**C.wimlib_tchar)(unsafe.Pointer(&cResourceWimfilesOrGlobs[0])), C.unsigned(len(resourceWimfilesOrGlobs)), C.int(refFlags), C.int(openFlags))
+	ret := C.wimlib_reference_resource_files(wim, (**C.wimlib_tchar)(unsafe.Pointer(unsafe.SliceData(cResourceWimfilesOrGlobs))), C.unsigned(len(resourceWimfilesOrGlobs)), C.int(refFlags), C.int(openFlags))
 	if ret != 0 {
 		return &WimlibError{Code: int(ret)}
 	}
@@ -348,7 +348,7 @@ func ReferenceResourceFiles(wim *C.WIMStruct, resourceWimfilesOrGlobs []string, 
 
 // ReferenceResources references resources from other WIM files
 func ReferenceResources(wim *C.WIMStruct, resourceWims []*C.WIMStruct, refFlags int) error {
-	ret := C.wimlib_reference_resources(wim, (**C.WIMStruct)(unsafe.Pointer(&resourceWims[0])), C.unsigned(len(resourceWims)), C.int(refFlags))
+	ret := C.wimlib_reference_resources(wim, (**C.WIMStruct)(unsafe.Pointer(unsafe.SliceData(resourceWims))), C.unsigned(len(resourceWims)), C.int(refFlags))
 	if ret != 0 {
 		return &WimlibError{Code: int(ret)}
 	}
@@ -378,14 +378,17 @@ func RenamePath(wim *C.WIMStruct, image int, sourcePath, destPath string) error 
 	return nil
 }
 
-// ResolveImage resolves an image name or number to an image index
+// ResolveImage resolves an image name or number to an image index.
+// It returns model.WIMLIB_ALL_IMAGES (-1) for "all" or "*".
 func ResolveImage(wim *C.WIMStruct, imageNameOrNum string) (int, error) {
 	cImageNameOrNum, freeImageNameOrNum := convertToTchar(imageNameOrNum)
 	defer freeImageNameOrNum()
 
+	// wimlib_resolve_image does not return an error code: it returns
+	// WIMLIB_NO_IMAGE when nothing matches and WIMLIB_ALL_IMAGES (-1) for "all".
 	ret := C.wimlib_resolve_image(wim, cImageNameOrNum)
-	if ret < 0 {
-		return 0, &WimlibError{Code: int(ret)}
+	if ret == C.WIMLIB_NO_IMAGE {
+		return 0, &WimlibError{Code: int(C.WIMLIB_ERR_INVALID_IMAGE)}
 	}
 	return int(ret), nil
 }
@@ -443,7 +446,7 @@ func UnmountImage(dir string, unmountFlags int) error {
 
 // UpdateImage updates a WIM image
 func UpdateImage(wim *C.WIMStruct, image int, cmds []C.struct_wimlib_update_command, updateFlags int) error {
-	ret := C.wimlib_update_image(wim, C.int(image), &cmds[0], C.size_t(len(cmds)), C.int(updateFlags))
+	ret := C.wimlib_update_image(wim, C.int(image), unsafe.SliceData(cmds), C.size_t(len(cmds)), C.int(updateFlags))
 	if ret != 0 {
 		return &WimlibError{Code: int(ret)}
 	}
@@ -501,9 +504,9 @@ func Compress(uncompressedData []byte, compressor *C.struct_wimlib_compressor) (
 	compressedData := make([]byte, compressedSize)
 
 	actualSize := C.wimlib_compress(
-		unsafe.Pointer(&uncompressedData[0]),
+		unsafe.Pointer(unsafe.SliceData(uncompressedData)),
 		C.size_t(len(uncompressedData)),
-		unsafe.Pointer(&compressedData[0]),
+		unsafe.Pointer(unsafe.SliceData(compressedData)),
 		C.size_t(compressedSize),
 		compressor,
 	)
@@ -535,9 +538,9 @@ func Decompress(compressedData []byte, uncompressedSize uint, decompressor *C.st
 	uncompressedData := make([]byte, uncompressedSize)
 
 	ret := C.wimlib_decompress(
-		unsafe.Pointer(&compressedData[0]),
+		unsafe.Pointer(unsafe.SliceData(compressedData)),
 		C.size_t(len(compressedData)),
-		unsafe.Pointer(&uncompressedData[0]),
+		unsafe.Pointer(unsafe.SliceData(uncompressedData)),
 		C.size_t(uncompressedSize),
 		decompressor,
 	)
