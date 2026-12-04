@@ -23,7 +23,7 @@ RUN mkdir -p /build && \
     cd /build && \
     git clone https://github.com/ebiggers/wimlib.git && \
     cd wimlib && \
-    git checkout -f cd2a5e5d2e95c36e81d09077d06ad136f7d24950
+    git checkout -f cd5e231c348c255ae5088873b5a66ee0eb96fa07
 
 RUN mkdir -p /build/sysroot && \
     cd /build/wimlib && \

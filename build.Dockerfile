@@ -3,7 +3,6 @@ FROM golang:1.22-alpine3.20 as builder
 RUN apk add \
     ca-certificates git ocaml gcc make automake autoconf pkgconfig m4 libtool \
     tar xz gettext-dev \
-    patch \
     musl-dev \
     linux-headers \
     fuse3-dev \
@@ -13,12 +12,9 @@ RUN mkdir -p /build && \
     cd /build && \
     git clone https://github.com/ebiggers/wimlib.git && \
     cd wimlib && \
-    git checkout -f cd2a5e5d2e95c36e81d09077d06ad136f7d24950
-
-COPY wimlib-patches/ /build/wimlib-patches/
+    git checkout -f cd5e231c348c255ae5088873b5a66ee0eb96fa07
 
 RUN cd /build/wimlib && \
-    find /build/wimlib-patches/ -type f -name "*.patch" | sort | while read name; do patch -p1 < $name; done && \
     autoreconf -i
 
 ARG USE_NTFS_3G=true
